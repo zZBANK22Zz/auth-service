@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: auth_postgres
+    environment:
+      POSTGRES_DB: auth_passwords  # ✅ แก้ไขให้ตรงกับโค้ด
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"  # ✅ ถูกต้อง: expose port 5433 ข้างนอก, PostgreSQL รันที่ 5432 ใน container
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # - ./init.sql:/docker-entrypoint-initdb.d/init.sql  # ✅ เพิ่ม: init script
+    restart: unless-stopped
+    healthcheck:  # ✅ เพิ่ม: health check
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_passwords"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  auth-service:
+    build:
+       context: ./auth_service
+       dockerfile: Dockerfile
+    container_name: auth_service
+    ports:
+      - "3002:3002"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432  # ✅ แก้ไข: ใช้ 5432 เพราะเชื่อมต่อผ่าน docker network
+      DB_NAME: auth_passwords  # ✅ แก้ไขให้ตรงกับโค้ด
+      DB_USER: postgres
+      DB_PASSWORD: password
+      PORT: 3002
+      NODE_ENV: production
+    depends_on:
+      postgres:  # ✅ ปรับปรุง: รอให้ postgres พร้อมก่อน
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:  # ✅ เพิ่ม: health check
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  postgres_data:
